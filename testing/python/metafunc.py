@@ -1537,7 +1537,7 @@ class TestMetafuncFunctional:
             "disable_test_id_escaping_and_forfeit_all_rights_to_community_support = "
             f"{escape_option}\n"
         )
-        ids = ", ids=lambda value: value" if use_idfn else ""
+        ids = ', ids=lambda value: b"id-" + value' if use_idfn else ""
         pytester.makepyfile(
             f"""
             import pytest
@@ -1550,6 +1550,8 @@ class TestMetafuncFunctional:
         result = pytester.runpytest("-v")
         result.assert_outcomes(passed=4)
         for test_id in ["", "ascii", r"\xff", r"a\nb"]:
+            if use_idfn:
+                test_id = f"id-{test_id}"
             assert any(
                 f"test_value[{test_id}] PASSED" in line for line in result.stdout.lines
             )
