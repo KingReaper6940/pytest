@@ -1,0 +1,2 @@
+Fixed collection of parametrized byte values when test ID escaping is disabled.
+Byte-based IDs remain escaped strings, including when returned by an ID callback.

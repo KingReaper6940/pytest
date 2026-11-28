@@ -423,7 +423,8 @@ class TestMetafunc:
             actual = IdMaker([], [], None, None, config, None)._idval(val, "a", 6)
             assert actual == expected
 
-    def test_bytes_idval(self) -> None:
+    @pytest.mark.parametrize("escape_option", [None, False, True])
+    def test_bytes_idval(self, escape_option: bool | None) -> None:
         """Unit test for the expected behavior to obtain ids for parametrized
         bytes values: bytes objects are always escaped using "binary escape"."""
         values = [
@@ -432,9 +433,16 @@ class TestMetafunc:
             (b"ascii", r"ascii"),
             ("αρά".encode(), r"\xce\xb1\xcf\x81\xce\xac"),
         ]
+        option = "disable_test_id_escaping_and_forfeit_all_rights_to_community_support"
+        config = (
+            None
+            if escape_option is None
+            else cast(pytest.Config, _IdMakerConfig({option: escape_option}))
+        )
         for val, expected in values:
             assert (
-                IdMaker([], [], None, None, None, None)._idval(val, "a", 6) == expected
+                IdMaker([], [], None, None, config, None)._idval(val, "a", 6)
+                == expected
             )
 
     def test_class_or_function_idval(self) -> None:
@@ -1518,6 +1526,33 @@ class TestMetafuncFunctional:
         result.stdout.fnmatch_lines_random(
             ["*test_function*basic*PASSED", "*test_function*advanced*FAILED"]
         )
+
+    @pytest.mark.parametrize("escape_option", [True, False])
+    @pytest.mark.parametrize("use_idfn", [True, False])
+    def test_bytes_ids_with_escaping_config(
+        self, pytester: Pytester, escape_option: bool, use_idfn: bool
+    ) -> None:
+        pytester.makeini(
+            "[pytest]\n"
+            "disable_test_id_escaping_and_forfeit_all_rights_to_community_support = "
+            f"{escape_option}\n"
+        )
+        ids = ", ids=lambda value: value" if use_idfn else ""
+        pytester.makepyfile(
+            f"""
+            import pytest
+
+            @pytest.mark.parametrize("value", [b"", b"ascii", b"\\xff", b"a\\nb"]{ids})
+            def test_value(value):
+                assert isinstance(value, bytes)
+            """
+        )
+        result = pytester.runpytest("-v")
+        result.assert_outcomes(passed=4)
+        for test_id in ["", "ascii", r"\xff", r"a\nb"]:
+            assert any(
+                f"test_value[{test_id}] PASSED" in line for line in result.stdout.lines
+            )
 
     def test_parametrize_without_ids(self, pytester: Pytester) -> None:
         pytester.makepyfile(
